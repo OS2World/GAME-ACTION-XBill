@@ -1,3 +1,4 @@
+#include "userfile.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +19,7 @@ static Score scores[SCORES];
 
 void
 Scorelist_read() {
-	FILE *scorefile = fopen(SCOREFILE, "r");
+	FILE *scorefile = fopen(userFile("XDG_DATA_HOME", ".local/share", "xbill", SCOREFILE), "r");
 	int i;
 
 	if (scorefile != NULL) {
@@ -38,7 +39,7 @@ Scorelist_read() {
 
 void
 Scorelist_write() {
-	FILE *scorefile = fopen(SCOREFILE, "w");
+	FILE *scorefile = fopen(userFile("XDG_DATA_HOME", ".local/share", "xbill", SCOREFILE), "w");
 	int i;
 	if (scorefile == NULL)
 		return;

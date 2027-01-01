@@ -17,8 +17,14 @@
  */
 
 #define SDL_MAIN_HANDLED
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL3/SDL.h>
+#include "sdl3_render_compat.h"
+#include "sdl3_window_compat.h"
+#include <SDL3_image/SDL_image.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -309,13 +315,13 @@ static char gDialogText[DIALOG_MAX + 1][2048];
 /* Draw subsequent calls into the game texture */
 static void set_game_vp(void) {
     SDL_SetRenderTarget(gRen, gGameTex);
-    SDL_RenderSetViewport(gRen, NULL);
+    SDL_SetRenderViewport(gRen, NULL);
 }
 
 /* Draw subsequent calls directly to the screen */
 static void clear_vp(void) {
     SDL_SetRenderTarget(gRen, NULL);
-    SDL_RenderSetViewport(gRen, NULL);
+    SDL_SetRenderViewport(gRen, NULL);
 }
 
 /* -------------------------------------------------------------------------
@@ -331,7 +337,7 @@ static void blit_char(int cx, int cy, char ch, Uint8 r, Uint8 g, Uint8 b)
         Uint8 bits = font8x8[idx][row];
         for (int col = 0; col < 8; col++) {
             if (bits & (1 << col)) {
-                SDL_RenderDrawPoint(gRen, cx + col, cy + row);
+                SDL_RenderPoint(gRen, cx + col, cy + row);
             }
         }
     }
@@ -358,7 +364,7 @@ static void blit_char_s(int cx, int cy, char ch, Uint8 r, Uint8 g, Uint8 b, int 
         for (int col = 0; col < 8; col++) {
             if (bits & (1 << col)) {
                 SDL_Rect px = {cx + col * s, cy + row * s, s, s};
-                SDL_RenderFillRect(gRen, &px);
+                CompatRenderFillRect(gRen, &px);
             }
         }
     }
@@ -434,22 +440,22 @@ static void draw_dropdown(int dx, int dy, DropItem *items, int n, int hover)
     /* Shadow */
     SDL_SetRenderDrawColor(gRen, 100, 100, 100, 255);
     SDL_Rect shadow = {dx + 2, dy + 2, DROPDOWN_W, total_h};
-    SDL_RenderFillRect(gRen, &shadow);
+    CompatRenderFillRect(gRen, &shadow);
 
     /* Background */
     SDL_SetRenderDrawColor(gRen, 240, 240, 240, 255);
     SDL_Rect bg = {dx, dy, DROPDOWN_W, total_h};
-    SDL_RenderFillRect(gRen, &bg);
+    CompatRenderFillRect(gRen, &bg);
 
     /* Border */
     SDL_SetRenderDrawColor(gRen, 100, 100, 100, 255);
-    SDL_RenderDrawRect(gRen, &bg);
+    CompatRenderRect(gRen, &bg);
 
     int y = dy + 1;
     for (int i = 0; i < n; i++) {
         if (items[i].is_sep) {
             SDL_SetRenderDrawColor(gRen, 180, 180, 180, 255);
-            SDL_RenderDrawLine(gRen, dx + 4, y + 2,
+            SDL_RenderLine(gRen, dx + 4, y + 2,
                                dx + DROPDOWN_W - 4, y + 2);
             y += DROPDOWN_SEP_H;
         } else {
@@ -459,7 +465,7 @@ static void draw_dropdown(int dx, int dy, DropItem *items, int n, int hover)
             if (i == hover && !disabled) {
                 SDL_SetRenderDrawColor(gRen, 10, 36, 106, 255);
                 SDL_Rect hi = {dx + 1, y, DROPDOWN_W - 2, DROPDOWN_ITEM_H};
-                SDL_RenderFillRect(gRen, &hi);
+                CompatRenderFillRect(gRen, &hi);
                 blit_str_s(dx + DROPDOWN_PAD_X, ty, items[i].label,
                            255, 255, 255, DROPDOWN_FSCALE);
             } else {
@@ -482,10 +488,10 @@ static void draw_menu_bar_open(int open_idx)
 
     SDL_SetRenderDrawColor(gRen, 212, 208, 200, 255);
     SDL_Rect bg = {0, 0, gWinW, MENU_H};
-    SDL_RenderFillRect(gRen, &bg);
+    CompatRenderFillRect(gRen, &bg);
 
     SDL_SetRenderDrawColor(gRen, 128, 128, 128, 255);
-    SDL_RenderDrawLine(gRen, 0, MENU_H - 1, gWinW, MENU_H - 1);
+    SDL_RenderLine(gRen, 0, MENU_H - 1, gWinW, MENU_H - 1);
 
     const char *labels[] = {"Game", "Info"};
     int x = 4;
@@ -501,7 +507,7 @@ static void draw_menu_bar_open(int open_idx)
         if (i == open_idx) {
             SDL_SetRenderDrawColor(gRen, 10, 36, 106, 255);
             SDL_Rect sel = {x, 0, gMenuBar[i].w, MENU_H - 1};
-            SDL_RenderFillRect(gRen, &sel);
+            CompatRenderFillRect(gRen, &sel);
             blit_str_s(x + padx, (MENU_H - fh) / 2, labels[i],
                        255, 255, 255, fscale);
         } else {
@@ -521,8 +527,9 @@ static void draw_menu_bar(void)
  * Timer
  * ---------------------------------------------------------------------- */
 
-static Uint32 timer_cb(Uint32 interval, void *param)
+static Uint32 SDLCALL timer_cb(void *param, SDL_TimerID id, Uint32 interval)
 {
+    UNUSED(id);
     UNUSED(interval);
     UNUSED(param);
     SDL_Event e;
@@ -566,11 +573,10 @@ static SDL_Texture *xbm_to_texture(const char *data_bits,
                                    const char *mask_bits,
                                    int w, int h)
 {
-    SDL_Surface *surf = SDL_CreateRGBSurface(0, w, h, 32,
-        0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000);
+    SDL_Surface *surf = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_ARGB8888);
     if (!surf) return NULL;
 
-    SDL_FillRect(surf, NULL, 0x00000000); /* fully transparent */
+    SDL_FillSurfaceRect(surf, NULL, 0x00000000); /* fully transparent */
 
     int stride = (w + 7) / 8;
     for (int row = 0; row < h; row++) {
@@ -581,8 +587,8 @@ static SDL_Texture *xbm_to_texture(const char *data_bits,
             int is_mask  = ((unsigned char)mask_bits[byte_idx] & bit) != 0;
             if (!is_mask) continue; /* transparent */
             Uint32 color = is_data
-                ? SDL_MapRGBA(surf->format, 0,   0,   0,   255) /* black */
-                : SDL_MapRGBA(surf->format, 255, 255, 255, 255); /* white */
+                ? SDL_MapSurfaceRGBA(surf, 0,   0,   0,   255) /* black */
+                : SDL_MapSurfaceRGBA(surf, 255, 255, 255, 255); /* white */
             Uint32 *px = (Uint32 *)((Uint8 *)surf->pixels
                                     + row * surf->pitch + col * 4);
             *px = color;
@@ -590,7 +596,7 @@ static SDL_Texture *xbm_to_texture(const char *data_bits,
     }
 
     SDL_Texture *tex = SDL_CreateTextureFromSurface(gRen, surf);
-    SDL_FreeSurface(surf);
+    SDL_DestroySurface(surf);
     if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     return tex;
 }
@@ -615,21 +621,19 @@ static void sdl2_load_picture(const char *name, int trans, Picture **pictp)
 
     SDL_Surface *surf = IMG_ReadXPMFromArray(xpm);
     if (!surf) fatal("sdl2_load_picture: IMG_ReadXPMFromArray failed for '%s': %s",
-                     name, IMG_GetError());
+                     name, SDL_GetError());
 
     /* For non-transparent pictures, blit onto a white surface to fill "None" */
     if (!trans) {
-        SDL_Surface *bg = SDL_CreateRGBSurface(0, surf->w, surf->h, 32,
-                                               0xFF000000, 0x00FF0000,
-                                               0x0000FF00, 0x000000FF);
+        SDL_Surface *bg = SDL_CreateSurface(surf->w, surf->h, SDL_PIXELFORMAT_RGBA8888);
         if (!bg) {
-            SDL_FreeSurface(surf);
+            SDL_DestroySurface(surf);
             fatal("sdl2_load_picture: SDL_CreateRGBSurface failed for '%s': %s",
                   name, SDL_GetError());
         }
-        SDL_FillRect(bg, NULL, SDL_MapRGB(bg->format, 255, 255, 255));
+        SDL_FillSurfaceRect(bg, NULL, SDL_MapSurfaceRGB(bg, 255, 255, 255));
         SDL_BlitSurface(surf, NULL, bg, NULL);
-        SDL_FreeSurface(surf);
+        SDL_DestroySurface(surf);
         surf = bg;
     }
 
@@ -642,7 +646,7 @@ static void sdl2_load_picture(const char *name, int trans, Picture **pictp)
     pict->tex    = tex;
     pict->width  = surf->w;
     pict->height = surf->h;
-    SDL_FreeSurface(surf);
+    SDL_DestroySurface(surf);
 
     *pictp = pict;
 }
@@ -692,7 +696,7 @@ static void sdl2_load_cursor(const char *name, int masked, MCursor **cursorp)
                 if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
                 w = surf->w; h = surf->h;
                 hot_x = w / 2; hot_y = h / 2;
-                SDL_FreeSurface(surf);
+                SDL_DestroySurface(surf);
             }
         }
         if (!tex)
@@ -754,14 +758,14 @@ static void sdl2_refresh_window(void)
 
     /* Game texture scaled 2x */
     SDL_Rect gameDst = {0, MENU_H, gDispSize, gDispSize};
-    SDL_RenderCopy(gRen, gGameTex, NULL, &gameDst);
+    CompatRenderCopy(gRen, gGameTex, NULL, &gameDst);
 
     /* PAUSED overlay */
     if (gPaused) {
         SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(gRen, 0, 0, 0, 110);
         SDL_Rect over = {0, MENU_H, gDispSize, gDispSize};
-        SDL_RenderFillRect(gRen, &over);
+        CompatRenderFillRect(gRen, &over);
         SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_NONE);
         const char *ptxt = "PAUSED";
         int tw = (int)(strlen(ptxt)) * 8 * 3;
@@ -776,7 +780,7 @@ static void sdl2_refresh_window(void)
         int cx = gMouseX - gCursorHotX * scale;
         int cy = gMouseY - gCursorHotY * scale;
         SDL_Rect dst = {cx, cy, gCursorW * scale, gCursorH * scale};
-        SDL_RenderCopy(gRen, gCursorTex, NULL, &dst);
+        CompatRenderCopy(gRen, gCursorTex, NULL, &dst);
     }
 
     draw_menu_bar();
@@ -789,13 +793,13 @@ static void sdl2_refresh_window(void)
 static void sdl2_draw_image(Picture *pict, int x, int y)
 {
     SDL_Rect dst = {x, y, pict->width, pict->height};
-    SDL_RenderCopy(gRen, pict->tex, NULL, &dst);
+    CompatRenderCopy(gRen, pict->tex, NULL, &dst);
 }
 
 static void sdl2_draw_line(int x1, int y1, int x2, int y2)
 {
     SDL_SetRenderDrawColor(gRen, 0, 0, 0, 255);
-    SDL_RenderDrawLine(gRen, x1, y1, x2, y2);
+    SDL_RenderLine(gRen, x1, y1, x2, y2);
 }
 
 static void sdl2_draw_string(const char *str, int x, int y)
@@ -818,12 +822,12 @@ static void draw_input_box(const char *prompt, const char *buf)
 
     /* Composite game area */
     SDL_Rect gameDst = {0, MENU_H, gDispSize, gDispSize};
-    SDL_RenderCopy(gRen, gGameTex, NULL, &gameDst);
+    CompatRenderCopy(gRen, gGameTex, NULL, &gameDst);
 
     /* Dark overlay over game area */
     SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(gRen, 0, 0, 0, 160);
-    SDL_RenderFillRect(gRen, &gameDst);
+    CompatRenderFillRect(gRen, &gameDst);
     SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_NONE);
 
     /* Box in screen coordinates */
@@ -833,9 +837,9 @@ static void draw_input_box(const char *prompt, const char *buf)
     SDL_Rect box = {bx, by, bw, bh};
 
     SDL_SetRenderDrawColor(gRen, 40, 40, 80, 255);
-    SDL_RenderFillRect(gRen, &box);
+    CompatRenderFillRect(gRen, &box);
     SDL_SetRenderDrawColor(gRen, 200, 200, 255, 255);
-    SDL_RenderDrawRect(gRen, &box);
+    CompatRenderRect(gRen, &box);
 
     blit_str(bx + 8, by + 8, prompt, 255, 255, 200);
     char display[256];
@@ -852,19 +856,20 @@ static int sdl2_get_text(const char *prompt, char *buf, int maxlen)
     buf[0] = '\0';
     int len = 0;
 
-    SDL_StartTextInput();
+    SDL_StartTextInput(gWin);
     draw_input_box(prompt, buf);
 
     SDL_Event e;
     while (1) {
         if (!SDL_WaitEventTimeout(&e, 10000)) continue;
-        if (e.type == SDL_QUIT) { SDL_StopTextInput(); Game_quit(); return 0; }
-        if (e.type == SDL_KEYDOWN) {
-            SDL_Keycode k = e.key.keysym.sym;
-            if (k == SDLK_RETURN)  { SDL_StopTextInput(); return 1; }
-            if (k == SDLK_ESCAPE)  { buf[0] = '\0'; SDL_StopTextInput(); return 0; }
+        SDL_ConvertEventToRenderCoordinates(gRen, &e);
+        if (e.type == SDL_EVENT_QUIT) { SDL_StopTextInput(gWin); Game_quit(); return 0; }
+        if (e.type == SDL_EVENT_KEY_DOWN) {
+            SDL_Keycode k = e.key.key;
+            if (k == SDLK_RETURN)  { SDL_StopTextInput(gWin); return 1; }
+            if (k == SDLK_ESCAPE)  { buf[0] = '\0'; SDL_StopTextInput(gWin); return 0; }
             if (k == SDLK_BACKSPACE && len > 0) { buf[--len] = '\0'; }
-        } else if (e.type == SDL_TEXTINPUT) {
+        } else if (e.type == SDL_EVENT_TEXT_INPUT) {
             int tlen = (int)strlen(e.text.text);
             if (len + tlen < maxlen - 1) {
                 strcat(buf, e.text.text);
@@ -934,11 +939,11 @@ static void sdl2_score_popup(const char *msg)
         SDL_RenderClear(gRen);
 
         SDL_Rect gameDst = {0, MENU_H, gDispSize, gDispSize};
-        SDL_RenderCopy(gRen, gGameTex, NULL, &gameDst);
+        CompatRenderCopy(gRen, gGameTex, NULL, &gameDst);
 
         SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(gRen, 0, 0, 0, 150);
-        SDL_RenderFillRect(gRen, &gameDst);
+        CompatRenderFillRect(gRen, &gameDst);
         SDL_SetRenderDrawBlendMode(gRen, SDL_BLENDMODE_NONE);
 
         int bw = 220, bh = 70;
@@ -946,9 +951,9 @@ static void sdl2_score_popup(const char *msg)
         int by = (gDispSize - bh) / 2 + MENU_H;
         SDL_Rect box = {bx, by, bw, bh};
         SDL_SetRenderDrawColor(gRen, 40, 40, 80, 255);
-        SDL_RenderFillRect(gRen, &box);
+        CompatRenderFillRect(gRen, &box);
         SDL_SetRenderDrawColor(gRen, 200, 200, 255, 255);
-        SDL_RenderDrawRect(gRen, &box);
+        CompatRenderRect(gRen, &box);
 
         blit_str(bx + 8, by + 8, msg, 255, 255, 200);
 
@@ -962,7 +967,7 @@ static void sdl2_score_popup(const char *msg)
             SDL_Rect cdst = {gMouseX - gCursorHotX * scale,
                              gMouseY - gCursorHotY * scale,
                              gCursorW * scale, gCursorH * scale};
-            SDL_RenderCopy(gRen, gCursorTex, NULL, &cdst);
+            CompatRenderCopy(gRen, gCursorTex, NULL, &cdst);
         }
 
         draw_menu_bar();
@@ -971,12 +976,14 @@ static void sdl2_score_popup(const char *msg)
         Uint32 remaining = wait_ms - elapsed;
         if (!SDL_WaitEventTimeout(&e, (remaining < 50) ? (int)remaining : 50))
             continue;
+        SDL_ConvertEventToRenderCoordinates(gRen, &e);
+        SDL_ConvertEventToRenderCoordinates(gRen, &e);
 
-        if (e.type == SDL_QUIT) { Game_quit(); return; }
-        if (e.type == SDL_MOUSEMOTION) {
+        if (e.type == SDL_EVENT_QUIT) { Game_quit(); return; }
+        if (e.type == SDL_EVENT_MOUSE_MOTION) {
             gMouseX = e.motion.x;
             gMouseY = e.motion.y;
-        } else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_KEYDOWN) {
+        } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_KEY_DOWN) {
             break;
         }
     }
@@ -1129,20 +1136,21 @@ static void handle_menu_click(int bar_mx)
         SDL_SetRenderDrawColor(gRen, 180, 180, 180, 255);
         SDL_RenderClear(gRen);
         SDL_Rect gameDst = {0, MENU_H, gDispSize, gDispSize};
-        SDL_RenderCopy(gRen, gGameTex, NULL, &gameDst);
+        CompatRenderCopy(gRen, gGameTex, NULL, &gameDst);
 
         draw_menu_bar_open(mi);
         draw_dropdown(drop_x, drop_y, items, n, hover);
         SDL_RenderPresent(gRen);
 
         if (!SDL_WaitEventTimeout(&e, 5000)) continue;
+        SDL_ConvertEventToRenderCoordinates(gRen, &e);
 
-        if (e.type == SDL_QUIT) { Game_quit(); return; }
+        if (e.type == SDL_EVENT_QUIT) { Game_quit(); return; }
 
-        if (e.type == SDL_MOUSEMOTION) {
+        if (e.type == SDL_EVENT_MOUSE_MOTION) {
             hover = item_at(drop_x, drop_y, items, n,
                             e.motion.x, e.motion.y);
-        } else if (e.type == SDL_MOUSEBUTTONDOWN) {
+        } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             int item = item_at(drop_x, drop_y, items, n,
                                e.button.x, e.button.y);
             if (item >= 0 && !items[item].is_sep) {
@@ -1152,8 +1160,8 @@ static void handle_menu_click(int bar_mx)
                     action = items[item].dialog;
             }
             break;
-        } else if (e.type == SDL_KEYDOWN &&
-                   e.key.keysym.sym == SDLK_ESCAPE) {
+        } else if (e.type == SDL_EVENT_KEY_DOWN &&
+                   e.key.key == SDLK_ESCAPE) {
             break;
         }
         /* ignore timer events while menu is open */
@@ -1175,8 +1183,9 @@ static void sdl2_main_loop(void)
     SDL_Event e;
     while (1) {
         if (!SDL_WaitEventTimeout(&e, 5000)) continue;
+        SDL_ConvertEventToRenderCoordinates(gRen, &e);
 
-        if (e.type == SDL_QUIT) {
+        if (e.type == SDL_EVENT_QUIT) {
             Game_quit();
 
         } else if (e.type == gTimerEvent) {
@@ -1184,12 +1193,12 @@ static void sdl2_main_loop(void)
             UI_restart_timer();   /* re-arm before update (mirrors X11 behaviour) */
             Game_update();
 
-        } else if (e.type == SDL_MOUSEMOTION) {
+        } else if (e.type == SDL_EVENT_MOUSE_MOTION) {
             gMouseX = e.motion.x;
             gMouseY = e.motion.y;
             sdl2_refresh_window(); /* re-composite cursor without corrupting game tex */
 
-        } else if (e.type == SDL_MOUSEBUTTONDOWN) {
+        } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             int mx = e.button.x, my = e.button.y;
             gMouseX = mx; gMouseY = my;
             if (my < MENU_H) {
@@ -1199,7 +1208,7 @@ static void sdl2_main_loop(void)
                 Game_button_press(mx / scale, (my - MENU_H) / scale);
             }
 
-        } else if (e.type == SDL_MOUSEBUTTONUP) {
+        } else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) {
             int mx = e.button.x, my = e.button.y;
             gMouseX = mx; gMouseY = my;
             if (my >= MENU_H && mx < gDispSize) {
@@ -1207,32 +1216,29 @@ static void sdl2_main_loop(void)
                 Game_button_release(mx / scale, (my - MENU_H) / scale);
             }
 
-        } else if (e.type == SDL_WINDOWEVENT) {
-            switch (e.window.event) {
-            case SDL_WINDOWEVENT_LEAVE:
-                UI_pause_game();
-                break;
-            case SDL_WINDOWEVENT_ENTER:
-                if (!gPaused) UI_resume_game();
-                break;
-            case SDL_WINDOWEVENT_EXPOSED:
-                UI_refresh();
-                break;
-            }
+        } else if (e.type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
+            UI_pause_game();
+        } else if (e.type == SDL_EVENT_WINDOW_MOUSE_ENTER) {
+            if (!gPaused) UI_resume_game();
+        } else if (e.type == SDL_EVENT_WINDOW_EXPOSED) {
+            UI_refresh();
 
-        } else if (e.type == SDL_KEYDOWN) {
-            SDL_Keycode k   = e.key.keysym.sym;
-            SDL_Keymod  mod = e.key.keysym.mod;
-            if ((mod & KMOD_CTRL) && k == SDLK_x) {
+        } else if (e.type == SDL_EVENT_KEY_DOWN) {
+            SDL_Keycode k   = e.key.key;
+            SDL_Keymod  mod = e.key.mod;
+            if ((mod & SDL_KMOD_ALT) && k == SDLK_RETURN) {
+                if (!e.key.repeat)
+                    SDL_SetWindowFullscreen(gWin, !(SDL_GetWindowFlags(gWin) & SDL_WINDOW_FULLSCREEN));
+            } else if ((mod & SDL_KMOD_CTRL) && k == SDLK_X) {
                 Game_quit();
-            } else if ((mod & KMOD_CTRL) && k == SDLK_p) {
+            } else if ((mod & SDL_KMOD_CTRL) && k == SDLK_P) {
                 toggle_pause();
             } else {
                 switch (k) {
                 case SDLK_ESCAPE: sdl2_popup_dialog(DIALOG_QUITGAME);   break;
-                case SDLK_n:      sdl2_popup_dialog(DIALOG_NEWGAME);     break;
-                case SDLK_w:      sdl2_popup_dialog(DIALOG_WARPLEVEL);   break;
-                case SDLK_h:      sdl2_popup_dialog(DIALOG_HIGHSCORE);   break;
+                case SDLK_N:      sdl2_popup_dialog(DIALOG_NEWGAME);     break;
+                case SDLK_W:      sdl2_popup_dialog(DIALOG_WARPLEVEL);   break;
+                case SDLK_H:      sdl2_popup_dialog(DIALOG_HIGHSCORE);   break;
                 default: break;
                 }
             }
@@ -1250,18 +1256,15 @@ static void sdl2_initialize(int *argc, char **argv)
 
     freopen("xbill_err.log", "w", stderr);
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
+    if (!SDL_Init(SDL_INIT_VIDEO))
         fatal("SDL_Init failed: %s", SDL_GetError());
 
-    if (!(IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG)) {
-        /* PNG not strictly needed; XPM loading is built-in */
-    }
-
+    
     gTimerEvent = SDL_RegisterEvents(1);
     if (gTimerEvent == (Uint32)-1)
         fatal("SDL_RegisterEvents failed");
 
-    SDL_ShowCursor(SDL_DISABLE); /* software cursor draws it instead */
+    SDL_HideCursor(); /* software cursor draws it instead */
 }
 
 static void sdl2_make_main_window(int size)
@@ -1271,21 +1274,17 @@ static void sdl2_make_main_window(int size)
     gWinW       = gDispSize;         /* window matches game width exactly */
     int winH    = gDispSize + MENU_H;
 
-    SDL_Rect disp = {0, 0, 1024, 768};
-    SDL_GetDisplayBounds(0, &disp);
-    int wx = disp.x + (disp.w - gWinW) / 2;
-    int wy = disp.y + (disp.h - winH)  / 2;
 
-    gWin = SDL_CreateWindow("xBill", wx, wy, gWinW, winH, 0);
+    gWin = CompatCreateWindow("xBill", gWinW, winH, 0, 0);
     if (!gWin) fatal("SDL_CreateWindow failed: %s", SDL_GetError());
 
-    gRen = SDL_CreateRenderer(gWin, -1,
-                              SDL_RENDERER_ACCELERATED |
-                              SDL_RENDERER_PRESENTVSYNC);
+    gRen = SDL_CreateRenderer(gWin, NULL);
     if (!gRen) {
-        gRen = SDL_CreateRenderer(gWin, -1, 0);
+        gRen = SDL_CreateRenderer(gWin, "software");
         if (!gRen) fatal("SDL_CreateRenderer failed: %s", SDL_GetError());
     }
+    /* full screen keeps the shape of the picture */
+    SDL_SetRenderLogicalPresentation(gRen, gWinW, winH, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
     /* Game render texture (SCREENSIZE × SCREENSIZE, displayed 2× on screen) */
     gGameTex = SDL_CreateTexture(gRen, SDL_PIXELFORMAT_ARGB8888,

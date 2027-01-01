@@ -1,4 +1,4 @@
-# makefile.gcc -- GNU make + GCC + SDL2 build for xbill-2.1 (ArcaOS)
+# makefile.gcc -- GNU make + GCC + SDL3 build for xbill-2.1 (ArcaOS)
 # Usage:  make -f makefile.gcc
 #         make -f makefile.gcc clean
 
@@ -7,13 +7,14 @@ CFLAGS  = -O2 -Wall -Wno-unused-function \
           -Wno-restrict -Wno-format-overflow -Wno-builtin-declaration-mismatch \
           -Wno-implicit-function-declaration \
           -Isrc \
-          -I/@unixroot/usr/include/SDL2 \
+          -I$(SDL3DIR)/sdl3/include -I$(SDL3DIR)/addons/image/include -I$(SDL3DIR)/addons/ttf/include \
           -DUSE_SDL2=1 -DSCREENSIZE=375 \
           -DSCOREFILE=\"xbill.scores\" \
           -D_BSD_SOURCE \
           -D__OS2__
-LDFLAGS = -Zomf -Zhigh-mem -Zmap
-LIBS    = -lSDL2 -lSDL2_image
+SDL3DIR ?= ../../LIBs/LIB-SDL3
+LDFLAGS = -Zomf -Zhigh-mem -Zmap -Zstack 0x2000
+LIBS    = $(SDL3DIR)/addons/out/sdl3img.a $(SDL3DIR)/package/out/sdl3.a
 
 BIN    = bin
 TARGET = $(BIN)/xbill.exe
@@ -39,13 +40,16 @@ OBJS = \
 
 .PHONY: all clean
 
-all: $(BIN) $(TARGET)
+all: $(BIN) $(TARGET) dlls
+
+dlls: | $(BIN)
+	cp $(SDL3DIR)/sdl3.dll $(SDL3DIR)/addons/sdl3img.dll $(BIN)/
 
 $(BIN):
 	mkdir -p $(BIN)
 
 $(RES): $(RC_SRC) $(ICO) | $(BIN)
-	wrc -r -p -x2 $(RC_SRC) $@
+	wrc -r -p -x2 -fo=$@ $(RC_SRC)
 
 $(TARGET): $(OBJS) $(DEF) $(RES)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS) $(DEF)
